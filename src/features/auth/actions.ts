@@ -1,8 +1,17 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { clearActiveBusinessCookie } from "@/lib/auth/dal";
+import {
+  clearActiveBusinessCookie,
+  setActiveBusinessCookie,
+} from "@/lib/auth/dal";
+import {
+  DEMO_BUSINESS_ID,
+  getDemoCredentials,
+  isDemoUserEmail,
+} from "@/lib/auth/demo";
 import { getAppUrl } from "@/lib/env";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { getSafeRedirectPath } from "@/features/auth/redirect";
 import {
@@ -17,6 +26,17 @@ export interface AuthActionState {
   status: "idle" | "error" | "success";
   message?: string;
   fieldErrors?: Record<string, string>;
+}
+
+function duplicateEmailErrorState(): AuthActionState {
+  return {
+    status: "error",
+    message:
+      "An account with this email already exists. Please sign in instead.",
+    fieldErrors: {
+      email: "This email is already registered.",
+    },
+  };
 }
 
 export async function loginAction(
@@ -81,11 +101,30 @@ export async function signupAction(
     };
   }
 
+  const normalizedEmail = parsed.data.email.toLowerCase();
+
+  if (isDemoUserEmail(normalizedEmail)) {
+    return duplicateEmailErrorState();
+  }
+
+  if (process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    const admin = createAdminClient();
+    const { data: existingProfile } = await admin
+      .from("profiles")
+      .select("id")
+      .eq("email", normalizedEmail)
+      .maybeSingle();
+
+    if (existingProfile) {
+      return duplicateEmailErrorState();
+    }
+  }
+
   const supabase = await createClient();
   const appUrl = getAppUrl();
 
   const { data, error } = await supabase.auth.signUp({
-    email: parsed.data.email,
+    email: normalizedEmail,
     password: parsed.data.password,
     options: {
       data: {
@@ -96,6 +135,14 @@ export async function signupAction(
   });
 
   if (error) {
+    if (
+      error.code === "user_already_exists" ||
+      error.code === "email_exists" ||
+      error.message.toLowerCase().includes("already registered")
+    ) {
+      return duplicateEmailErrorState();
+    }
+
     const message =
       error.status === 429
         ? "Too many signup attempts. Please wait a moment and try again."
@@ -107,6 +154,15 @@ export async function signupAction(
       status: "error",
       message,
     };
+  }
+
+  // Supabase returns a user with an empty identities array instead of an error
+  // when email confirmation is enabled and the email is already registered.
+  if (
+    !data.user ||
+    (Array.isArray(data.user.identities) && data.user.identities.length === 0)
+  ) {
+    return duplicateEmailErrorState();
   }
 
   // If email confirmation is disabled in Supabase, a session is returned immediately.
@@ -134,6 +190,13 @@ export async function forgotPasswordAction(
       status: "error",
       message: "Please enter a valid email address.",
       fieldErrors: extractFieldErrors(parsed.error.issues),
+    };
+  }
+
+  if (isDemoUserEmail(parsed.data.email)) {
+    return {
+      status: "error",
+      message: "Password reset is disabled for the shared demo account.",
     };
   }
 
@@ -194,6 +257,13 @@ export async function resetPasswordAction(
     };
   }
 
+  if (isDemoUserEmail(user.email)) {
+    return {
+      status: "error",
+      message: "Password changes are disabled in Demo Mode.",
+    };
+  }
+
   const { error } = await supabase.auth.updateUser({
     password: parsed.data.password,
   });
@@ -219,4 +289,50 @@ export async function signOutAction() {
   await clearActiveBusinessCookie();
   await supabase.auth.signOut();
   redirect("/login?message=signed_out");
+}
+
+export async function enterDemoAction(): Promise<AuthActionState> {
+  const credentials = getDemoCredentials();
+  if (!credentials) {
+    return {
+      status: "error",
+      message:
+        "Demo mode is not configured yet. Add DEMO_USER_PASSWORD to .env.local and run `npm run seed:demo`.",
+    };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.signInWithPassword({
+    email: credentials.email,
+    password: credentials.password,
+  });
+
+  if (error || !data.user) {
+    return {
+      status: "error",
+      message:
+        "Demo workspace is currently unavailable. Run `npm run seed:demo` and try again.",
+    };
+  }
+
+  const { data: membership } = await supabase
+    .from("business_members")
+    .select("business_id")
+    .eq("user_id", data.user.id)
+    .eq("business_id", DEMO_BUSINESS_ID)
+    .eq("status", "active")
+    .maybeSingle();
+
+  if (!membership) {
+    await clearActiveBusinessCookie();
+    await supabase.auth.signOut();
+    return {
+      status: "error",
+      message:
+        "Demo workspace is not initialized yet. Run `npm run seed:demo` first.",
+    };
+  }
+
+  await setActiveBusinessCookie(membership.business_id);
+  redirect("/dashboard");
 }

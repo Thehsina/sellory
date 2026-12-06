@@ -12,6 +12,7 @@ import type { BusinessRole } from "@/types/database";
 interface UserMenuProps {
   user: AuthenticatedUser;
   role: BusinessRole;
+  isDemo?: boolean;
 }
 
 function getInitials(name: string, email: string) {
@@ -23,7 +24,7 @@ function getInitials(name: string, email: string) {
   return source.slice(0, 2).toUpperCase();
 }
 
-export function UserMenu({ user, role }: UserMenuProps) {
+export function UserMenu({ user, role, isDemo = false }: UserMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
@@ -119,7 +120,13 @@ export function UserMenu({ user, role }: UserMenuProps) {
               ) : (
                 <LogOut className="h-4 w-4" aria-hidden="true" />
               )}
-              {isPending ? "Signing out..." : "Sign out"}
+              {isPending
+                ? isDemo
+                  ? "Exiting demo..."
+                  : "Signing out..."
+                : isDemo
+                  ? "Exit demo"
+                  : "Sign out"}
             </button>
           </div>
         </div>

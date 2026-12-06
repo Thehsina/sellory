@@ -1,48 +1,60 @@
 import { Suspense, type ReactNode } from "react";
+import { BusinessSwitcher } from "@/components/shared/business-switcher";
 import { DashboardShell } from "@/components/shared/dashboard-shell";
+import { DemoModeControls } from "@/components/shared/demo-mode-controls";
+import { UserMenu } from "@/components/shared/user-menu";
 import { Skeleton } from "@/components/ui/skeleton";
-import { requireBusinessContext } from "@/lib/auth/dal";
+import { getOptionalBusinessContext } from "@/lib/auth/dal";
 
-function DashboardShellSkeleton() {
+// Auth and business membership are read dynamically per request inside leaf slots.
+export const instant = false;
+
+async function SidebarBusinessSummary() {
+  const context = await getOptionalBusinessContext();
+  if (!context) return null;
+
   return (
-    <div className="flex min-h-screen bg-background">
-      <aside className="hidden w-60 shrink-0 border-r border-border bg-surface lg:block">
-        <div className="flex h-14 items-center border-b border-border px-4">
-          <Skeleton className="h-7 w-28" />
-        </div>
-        <div className="space-y-2 p-4">
-          {Array.from({ length: 7 }).map((_, index) => (
-            <Skeleton key={index} className="h-8 w-full" />
-          ))}
-        </div>
-      </aside>
-      <div className="flex flex-1 flex-col">
-        <header className="flex h-14 items-center justify-between border-b border-border bg-surface px-6">
-          <Skeleton className="h-9 w-40" />
-          <Skeleton className="h-9 w-28" />
-        </header>
-        <main className="mx-auto w-full max-w-7xl flex-1 space-y-5 px-6 py-5">
-          <Skeleton className="h-8 w-56" />
-          <Skeleton className="h-24 w-full rounded-lg border border-border bg-surface" />
-          <Skeleton className="h-64 w-full rounded-lg border border-border bg-surface" />
-        </main>
-      </div>
+    <div className="border-t border-border px-4 py-3 text-xs">
+      <p className="truncate font-semibold text-foreground">
+        {context.business.name}
+      </p>
+      <p className="mt-0.5 truncate capitalize text-muted-foreground">
+        {context.business.businessType ?? "Commerce"} · {context.role}
+      </p>
     </div>
   );
 }
 
-async function DashboardLayoutGuard({ children }: { children: ReactNode }) {
-  const context = await requireBusinessContext();
+async function HeaderBusinessSwitcher() {
+  const context = await getOptionalBusinessContext();
+  if (!context) return null;
 
   return (
-    <DashboardShell
-      user={context.user}
+    <BusinessSwitcher
       activeBusiness={context.business}
-      role={context.role}
       businesses={context.businesses}
-    >
-      {children}
-    </DashboardShell>
+      isDemo={context.isDemo}
+    />
+  );
+}
+
+async function HeaderDemoControls() {
+  const context = await getOptionalBusinessContext();
+  if (!context?.isDemo) return null;
+
+  return <DemoModeControls />;
+}
+
+async function HeaderUserMenu() {
+  const context = await getOptionalBusinessContext();
+  if (!context) return null;
+
+  return (
+    <UserMenu
+      user={context.user}
+      role={context.role}
+      isDemo={context.isDemo}
+    />
   );
 }
 
@@ -52,8 +64,35 @@ export default function DashboardLayout({
   children: ReactNode;
 }) {
   return (
-    <Suspense fallback={<DashboardShellSkeleton />}>
-      <DashboardLayoutGuard>{children}</DashboardLayoutGuard>
-    </Suspense>
+    <DashboardShell
+      sidebarFooter={
+        <Suspense
+          fallback={
+            <div className="border-t border-border px-4 py-3">
+              <Skeleton className="h-8 w-full" />
+            </div>
+          }
+        >
+          <SidebarBusinessSummary />
+        </Suspense>
+      }
+      businessSwitcher={
+        <Suspense fallback={<Skeleton className="h-9 w-40" />}>
+          <HeaderBusinessSwitcher />
+        </Suspense>
+      }
+      demoControls={
+        <Suspense fallback={null}>
+          <HeaderDemoControls />
+        </Suspense>
+      }
+      userMenu={
+        <Suspense fallback={<Skeleton className="h-9 w-28" />}>
+          <HeaderUserMenu />
+        </Suspense>
+      }
+    >
+      {children}
+    </DashboardShell>
   );
 }

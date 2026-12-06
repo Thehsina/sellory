@@ -7,6 +7,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { ExploreDemoButton } from "@/features/auth/components/explore-demo-button";
 import { LoginForm } from "@/features/auth/components/login-form";
 import { getSafeRedirectPath } from "@/features/auth/redirect";
 
@@ -57,10 +58,23 @@ export default function LoginPage({
           Access your businesses, orders, inventory, and analytics.
         </CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-5">
         <Suspense fallback={<LoginForm />}>
           <LoginContent searchParams={searchParams} />
         </Suspense>
+
+        <div className="relative">
+          <div className="absolute inset-0 flex items-center">
+            <span className="w-full border-t border-border" />
+          </div>
+          <div className="relative flex justify-center text-xs uppercase tracking-wider">
+            <span className="bg-surface px-2.5 text-muted-foreground">
+              Interactive preview
+            </span>
+          </div>
+        </div>
+
+        <ExploreDemoButton className="w-full" />
       </CardContent>
     </Card>
   );

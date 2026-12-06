@@ -6,30 +6,56 @@ import { extractFieldErrors } from "@/features/auth/schemas";
 import {
   createBusinessSchema,
   switchBusinessSchema,
+  updateBusinessSettingsSchema,
 } from "@/features/businesses/schemas";
 import { generateBusinessSlug } from "@/features/businesses/slug";
-import { requireUser, setActiveBusinessCookie } from "@/lib/auth/dal";
+import {
+  DEMO_BUSINESS_ID,
+  isDemoUserEmail,
+} from "@/lib/auth/demo";
+import {
+  requireBusinessContext,
+  requireUser,
+  setActiveBusinessCookie,
+} from "@/lib/auth/dal";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 export interface BusinessActionState {
-  status: "idle" | "error";
+  status: "idle" | "error" | "success";
   message?: string;
   fieldErrors?: Record<string, string>;
+}
+
+function parseBusinessProfileForm(
+  formData: FormData,
+  schema: typeof createBusinessSchema | typeof updateBusinessSettingsSchema
+) {
+  return schema.safeParse({
+    name: formData.get("name"),
+    businessType: formData.get("businessType"),
+    currency: formData.get("currency"),
+    timezone: formData.get("timezone"),
+    email: formData.get("email") ?? "",
+    phone: formData.get("phone") ?? "",
+    description: formData.get("description") ?? "",
+  });
 }
 
 export async function createBusinessAction(
   _prevState: BusinessActionState,
   formData: FormData
 ): Promise<BusinessActionState> {
-  await requireUser();
+  const user = await requireUser();
 
-  const parsed = createBusinessSchema.safeParse({
-    name: formData.get("name"),
-    businessType: formData.get("businessType"),
-    email: formData.get("email") ?? "",
-    phone: formData.get("phone") ?? "",
-    description: formData.get("description") ?? "",
-  });
+  if (isDemoUserEmail(user.email)) {
+    return {
+      status: "error",
+      message: "Creating additional businesses is disabled in Demo Mode.",
+    };
+  }
+
+  const parsed = parseBusinessProfileForm(formData, createBusinessSchema);
 
   if (!parsed.success) {
     return {
@@ -53,6 +79,8 @@ export async function createBusinessAction(
       p_slug: slug,
       p_business_type: parsed.data.businessType,
       p_description: parsed.data.description || null,
+      p_currency: parsed.data.currency,
+      p_timezone: parsed.data.timezone,
       p_email: parsed.data.email || null,
       p_phone: parsed.data.phone || null,
     });
@@ -117,5 +145,97 @@ export async function switchBusinessAction(businessId: string): Promise<{
   await setActiveBusinessCookie(membership.business_id);
   revalidatePath("/", "layout");
 
+  return { ok: true };
+}
+
+export async function updateBusinessSettingsAction(
+  _prevState: BusinessActionState,
+  formData: FormData
+): Promise<BusinessActionState> {
+  const { business, role } = await requireBusinessContext();
+
+  if (role !== "owner" && role !== "admin") {
+    return {
+      status: "error",
+      message: "Only workspace owners and admins can update business settings.",
+    };
+  }
+
+  const parsed = parseBusinessProfileForm(
+    formData,
+    updateBusinessSettingsSchema
+  );
+
+  if (!parsed.success) {
+    return {
+      status: "error",
+      message: "Please fix the highlighted fields.",
+      fieldErrors: extractFieldErrors(parsed.error.issues),
+    };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("businesses")
+    .update({
+      name: parsed.data.name,
+      business_type: parsed.data.businessType,
+      currency: parsed.data.currency,
+      timezone: parsed.data.timezone,
+      email: parsed.data.email || null,
+      phone: parsed.data.phone || null,
+      description: parsed.data.description || null,
+    })
+    .eq("id", business.id);
+
+  if (error) {
+    console.error("[updateBusinessSettingsAction] update failed:", {
+      code: error.code,
+      message: error.message,
+    });
+    return {
+      status: "error",
+      message: "Unable to save business settings right now. Please try again.",
+    };
+  }
+
+  revalidatePath("/", "layout");
+
+  return {
+    status: "success",
+    message: "Business settings updated.",
+  };
+}
+
+export async function resetDemoAction(): Promise<{
+  ok: boolean;
+  error?: string;
+}> {
+  const context = await requireBusinessContext();
+
+  if (!context.isDemo || context.business.id !== DEMO_BUSINESS_ID) {
+    return {
+      ok: false,
+      error: "Demo reset is only available inside the dedicated Demo Mode.",
+    };
+  }
+
+  const admin = createAdminClient();
+  const { error } = await admin.rpc("reset_demo_workspace", {
+    p_demo_user_id: context.user.id,
+  });
+
+  if (error) {
+    console.error("[resetDemoAction] reset_demo_workspace failed:", {
+      code: error.code,
+      message: error.message,
+    });
+    return {
+      ok: false,
+      error: "Unable to reset the demo dataset right now. Please try again.",
+    };
+  }
+
+  revalidatePath("/", "layout");
   return { ok: true };
 }

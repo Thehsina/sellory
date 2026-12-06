@@ -96,6 +96,7 @@ export interface Database {
           invoice_prefix: string;
           next_invoice_number: number;
           created_by: string | null;
+          is_demo: boolean;
           created_at: string;
           updated_at: string;
         };
@@ -116,6 +117,7 @@ export interface Database {
           invoice_prefix?: string;
           next_invoice_number?: number;
           created_by?: string | null;
+          is_demo?: boolean;
           created_at?: string;
           updated_at?: string;
         };
@@ -136,6 +138,7 @@ export interface Database {
           invoice_prefix?: string;
           next_invoice_number?: number;
           created_by?: string | null;
+          is_demo?: boolean;
           created_at?: string;
           updated_at?: string;
         };
@@ -816,6 +819,12 @@ export interface Database {
           p_notes?: string | null;
         };
         Returns: Database["public"]["Tables"]["payments"]["Row"];
+      };
+      reset_demo_workspace: {
+        Args: {
+          p_demo_user_id?: string | null;
+        };
+        Returns: string;
       };
     };
   };

@@ -147,7 +147,11 @@ async function DashboardOverviewContent() {
             {formatCurrency(finance.pendingPaymentsAmount, business.currency)}
           </p>
           <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
-            {finance.pendingPaymentsCount} awaiting settlement
+            {finance.unpaidOrdersCount} unpaid order
+            {finance.unpaidOrdersCount === 1 ? "" : "s"}
+            {finance.pendingPaymentsCount > 0
+              ? ` · ${finance.pendingPaymentsCount} awaiting settlement`
+              : ""}
           </p>
         </div>
 

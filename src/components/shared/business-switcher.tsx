@@ -22,11 +22,13 @@ import { cn } from "@/lib/utils/cn";
 interface BusinessSwitcherProps {
   activeBusiness: BusinessSummary;
   businesses: UserBusinessMembership[];
+  isDemo?: boolean;
 }
 
 export function BusinessSwitcher({
   activeBusiness,
   businesses,
+  isDemo = false,
 }: BusinessSwitcherProps) {
   const router = useRouter();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -167,31 +169,35 @@ export function BusinessSwitcher({
               })}
             </div>
 
-            <div className="mt-1.5 border-t border-border pt-1.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setOpen(false);
-                  setCreateOpen(true);
-                }}
-                className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-sm font-medium text-primary transition-colors hover:bg-primary-soft cursor-pointer"
-              >
-                <Plus className="h-4 w-4" aria-hidden="true" />
-                Create another business
-              </button>
-            </div>
+            {!isDemo ? (
+              <div className="mt-1.5 border-t border-border pt-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpen(false);
+                    setCreateOpen(true);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-sm font-medium text-primary transition-colors hover:bg-primary-soft cursor-pointer"
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  Create another business
+                </button>
+              </div>
+            ) : null}
           </div>
         ) : null}
       </div>
 
-      <Dialog
-        open={createOpen}
-        onClose={() => setCreateOpen(false)}
-        title="Create a new business"
-        description="Each workspace maintains completely isolated catalog, orders, and financial records."
-      >
-        <BusinessOnboardingForm submitLabel="Create & switch workspace" />
-      </Dialog>
+      {!isDemo ? (
+        <Dialog
+          open={createOpen}
+          onClose={() => setCreateOpen(false)}
+          title="Create a new business"
+          description="Each workspace maintains completely isolated catalog, orders, and financial records."
+        >
+          <BusinessOnboardingForm submitLabel="Create & switch workspace" />
+        </Dialog>
+      ) : null}
     </>
   );
 }

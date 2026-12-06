@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SignOutButton } from "@/features/auth/components/sign-out-button";
+import { SelloryLogo } from "@/components/shared/sellory-logo";
 import { BusinessOnboardingForm } from "@/features/businesses/components/onboarding-form";
 import { getUserBusinesses, requireUser } from "@/lib/auth/dal";
 
@@ -48,13 +49,8 @@ export default function OnboardingPage() {
     <div className="flex min-h-screen flex-col bg-background">
       <header className="border-b border-border bg-surface">
         <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-4 sm:px-6">
-          <Link href="/" className="flex items-center gap-2.5">
-            <span className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-primary text-xs font-bold text-primary-foreground">
-              S
-            </span>
-            <span className="font-heading text-base font-bold tracking-tight text-foreground">
-              Sellory
-            </span>
+          <Link href="/" className="inline-flex items-center">
+            <SelloryLogo className="h-8 w-auto" />
           </Link>
           <SignOutButton />
         </div>

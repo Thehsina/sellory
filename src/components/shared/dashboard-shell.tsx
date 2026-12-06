@@ -16,27 +16,20 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { BusinessSwitcher } from "@/components/shared/business-switcher";
 import {
   DASHBOARD_NAV_ITEMS,
   NAV_SECTIONS,
   type NavItem,
 } from "@/components/shared/navigation";
-import { UserMenu } from "@/components/shared/user-menu";
+import { SelloryLogo } from "@/components/shared/sellory-logo";
 import { Button } from "@/components/ui/button";
-import type {
-  BusinessSummary,
-  UserBusinessMembership,
-} from "@/lib/auth/business-context";
-import type { AuthenticatedUser } from "@/lib/auth/dal";
 import { cn } from "@/lib/utils/cn";
-import type { BusinessRole } from "@/types/database";
 
 interface DashboardShellProps {
-  user: AuthenticatedUser;
-  activeBusiness: BusinessSummary;
-  role: BusinessRole;
-  businesses: UserBusinessMembership[];
+  sidebarFooter?: ReactNode;
+  businessSwitcher?: ReactNode;
+  demoControls?: ReactNode;
+  userMenu?: ReactNode;
   children: ReactNode;
 }
 
@@ -53,16 +46,7 @@ const NAV_ICONS: Record<NavItem["iconName"], typeof LayoutDashboard> = {
 };
 
 function BrandMark() {
-  return (
-    <div className="flex items-center gap-2.5">
-      <span className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-primary text-xs font-bold tracking-tight text-primary-foreground">
-        S
-      </span>
-      <span className="font-heading text-base font-bold tracking-tight text-foreground">
-        Sellory
-      </span>
-    </div>
-  );
+  return <SelloryLogo className="h-8 w-auto" />;
 }
 
 function SidebarLinks({
@@ -126,10 +110,10 @@ function SidebarLinks({
 }
 
 export function DashboardShell({
-  user,
-  activeBusiness,
-  role,
-  businesses,
+  sidebarFooter,
+  businessSwitcher,
+  demoControls,
+  userMenu,
   children,
 }: DashboardShellProps) {
   const pathname = usePathname();
@@ -157,14 +141,7 @@ export function DashboardShell({
 
         <SidebarLinks pathname={pathname} />
 
-        <div className="border-t border-border px-4 py-3 text-xs">
-          <p className="truncate font-semibold text-foreground">
-            {activeBusiness.name}
-          </p>
-          <p className="mt-0.5 truncate capitalize text-muted-foreground">
-            {activeBusiness.businessType ?? "Commerce"} · {role}
-          </p>
-        </div>
+        {sidebarFooter}
       </aside>
 
       {/* Tablet / Mobile Navigation Drawer */}
@@ -219,13 +196,13 @@ export function DashboardShell({
               <Menu className="h-4 w-4" aria-hidden="true" />
             </Button>
 
-            <BusinessSwitcher
-              activeBusiness={activeBusiness}
-              businesses={businesses}
-            />
+            {businessSwitcher}
           </div>
 
-          <UserMenu user={user} role={role} />
+          <div className="flex items-center gap-2.5">
+            {demoControls}
+            {userMenu}
+          </div>
         </header>
 
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-5 sm:px-6 lg:px-8 print:max-w-none print:p-0">

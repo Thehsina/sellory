@@ -10,6 +10,7 @@ import {
   type BusinessSummary,
   type UserBusinessMembership,
 } from "@/lib/auth/business-context";
+import { isDemoUserEmail } from "@/lib/auth/demo";
 import { createClient } from "@/lib/supabase/server";
 import type { BusinessRole } from "@/types/database";
 
@@ -20,6 +21,7 @@ export interface AuthenticatedUser {
   email: string;
   fullName: string;
   avatarUrl: string | null;
+  isDemo: boolean;
 }
 
 export interface BusinessContext {
@@ -27,6 +29,7 @@ export interface BusinessContext {
   business: BusinessSummary;
   role: BusinessRole;
   businesses: UserBusinessMembership[];
+  isDemo: boolean;
 }
 
 export async function setActiveBusinessCookie(businessId: string) {
@@ -46,39 +49,56 @@ export async function clearActiveBusinessCookie() {
 }
 
 /**
+ * Loads the current authenticated user from Supabase Auth without redirecting.
+ * Returns null if unauthenticated.
+ */
+export const getOptionalUser = cache(
+  async (): Promise<AuthenticatedUser | null> => {
+    await connection();
+
+    const supabase = await createClient();
+    const {
+      data: { user },
+      error,
+    } = await supabase.auth.getUser();
+
+    if (error || !user) {
+      return null;
+    }
+
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("id, email, full_name, avatar_url")
+      .eq("id", user.id)
+      .maybeSingle();
+
+    const fallbackName =
+      typeof user.user_metadata?.full_name === "string"
+        ? user.user_metadata.full_name
+        : "";
+
+    const resolvedEmail = profile?.email ?? user.email ?? "";
+
+    return {
+      id: user.id,
+      email: resolvedEmail,
+      fullName: profile?.full_name?.trim() || fallbackName || "Sellory User",
+      avatarUrl: profile?.avatar_url ?? null,
+      isDemo: isDemoUserEmail(resolvedEmail),
+    };
+  }
+);
+
+/**
  * Verifies authentication on the server via Supabase Auth (getUser).
  * Redirects unauthenticated callers to /login.
  */
 export const requireUser = cache(async (): Promise<AuthenticatedUser> => {
-  await connection();
-
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser();
-
-  if (error || !user) {
+  const user = await getOptionalUser();
+  if (!user) {
     redirect("/login");
   }
-
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("id, email, full_name, avatar_url")
-    .eq("id", user.id)
-    .maybeSingle();
-
-  const fallbackName =
-    typeof user.user_metadata?.full_name === "string"
-      ? user.user_metadata.full_name
-      : "";
-
-  return {
-    id: user.id,
-    email: profile?.email ?? user.email ?? "",
-    fullName: profile?.full_name?.trim() || fallbackName || "Sellory User",
-    avatarUrl: profile?.avatar_url ?? null,
-  };
+  return user;
 });
 
 /**
@@ -141,6 +161,45 @@ export const getUserBusinesses = cache(
   }
 );
 
+async function resolveContextForUser(
+  user: AuthenticatedUser
+): Promise<BusinessContext | null> {
+  const businesses = await getUserBusinesses(user.id);
+  if (businesses.length === 0) {
+    return null;
+  }
+
+  const cookieStore = await cookies();
+  const preferredBusinessId = cookieStore.get(ACTIVE_BUSINESS_COOKIE)?.value;
+  const active = resolveActiveMembership(businesses, preferredBusinessId);
+
+  if (!active) {
+    return null;
+  }
+
+  return {
+    user,
+    business: active.business,
+    role: active.role,
+    businesses,
+    isDemo: user.isDemo,
+  };
+}
+
+/**
+ * Resolves the authenticated user and active business without redirecting.
+ * Returns null if the user is unauthenticated or has no active business membership.
+ */
+export const getOptionalBusinessContext = cache(
+  async (): Promise<BusinessContext | null> => {
+    const user = await getOptionalUser();
+    if (!user) {
+      return null;
+    }
+    return resolveContextForUser(user);
+  }
+);
+
 /**
  * Verifies both authentication AND active business authorization on the server.
  * Never trusts client-supplied business IDs without matching an active business_members row.
@@ -148,26 +207,13 @@ export const getUserBusinesses = cache(
 export const requireBusinessContext = cache(
   async (): Promise<BusinessContext> => {
     const user = await requireUser();
-    const businesses = await getUserBusinesses(user.id);
+    const context = await resolveContextForUser(user);
 
-    if (businesses.length === 0) {
+    if (!context) {
       redirect("/onboarding");
     }
 
-    const cookieStore = await cookies();
-    const preferredBusinessId = cookieStore.get(ACTIVE_BUSINESS_COOKIE)?.value;
-    const active = resolveActiveMembership(businesses, preferredBusinessId);
-
-    if (!active) {
-      redirect("/onboarding");
-    }
-
-    return {
-      user,
-      business: active.business,
-      role: active.role,
-      businesses,
-    };
+    return context;
   }
 );
 

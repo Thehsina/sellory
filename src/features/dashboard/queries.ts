@@ -24,6 +24,7 @@ export interface DashboardFinanceSummary {
   overdueInvoicesCount: number;
   pendingPaymentsAmount: number;
   pendingPaymentsCount: number;
+  unpaidOrdersCount: number;
   activeOrdersCount: number;
   recentPayments: DashboardRecentPayment[];
 }
@@ -34,7 +35,7 @@ export async function getDashboardFinanceSummary(
   const supabase = await createClient();
   const todayIso = getTodayIsoDate();
 
-  const [invoicesRes, paymentsSummaryRes, recentPaymentsRes, ordersCountRes] =
+  const [invoicesRes, paymentsSummaryRes, recentPaymentsRes, ordersSummaryRes] =
     await Promise.all([
       supabase
         .from("invoices")
@@ -43,7 +44,7 @@ export async function getDashboardFinanceSummary(
         .neq("status", "void"),
       supabase
         .from("payments")
-        .select("amount, status")
+        .select("order_id, amount, status")
         .eq("business_id", businessId)
         .in("status", ["completed", "pending"]),
       supabase
@@ -69,7 +70,7 @@ export async function getDashboardFinanceSummary(
         .limit(6),
       supabase
         .from("orders")
-        .select("id", { count: "exact", head: true })
+        .select("id, total_amount")
         .eq("business_id", businessId)
         .neq("status", "cancelled"),
     ]);
@@ -99,17 +100,34 @@ export async function getDashboardFinanceSummary(
   }
 
   let totalCollected = 0;
-  let pendingPaymentsAmount = 0;
   let pendingPaymentsCount = 0;
+  const completedByOrder = new Map<string, number>();
 
   for (const p of paymentsSummaryRes.data ?? []) {
     const amt = Number(p.amount);
     if (p.status === "completed") {
       totalCollected = Math.round((totalCollected + amt) * 100) / 100;
+      completedByOrder.set(
+        p.order_id,
+        Math.round(((completedByOrder.get(p.order_id) ?? 0) + amt) * 100) / 100
+      );
     } else if (p.status === "pending") {
-      pendingPaymentsAmount =
-        Math.round((pendingPaymentsAmount + amt) * 100) / 100;
       pendingPaymentsCount += 1;
+    }
+  }
+
+  let pendingPaymentsAmount = 0;
+  let unpaidOrdersCount = 0;
+  const activeOrders = ordersSummaryRes.data ?? [];
+
+  for (const ord of activeOrders) {
+    const orderTotal = Number(ord.total_amount);
+    const completed = completedByOrder.get(ord.id) ?? 0;
+    const remaining = Math.max(0, Math.round((orderTotal - completed) * 100) / 100);
+    if (remaining > 0) {
+      pendingPaymentsAmount =
+        Math.round((pendingPaymentsAmount + remaining) * 100) / 100;
+      unpaidOrdersCount += 1;
     }
   }
 
@@ -142,7 +160,8 @@ export async function getDashboardFinanceSummary(
     overdueInvoicesCount,
     pendingPaymentsAmount,
     pendingPaymentsCount,
-    activeOrdersCount: ordersCountRes.count ?? 0,
+    unpaidOrdersCount,
+    activeOrdersCount: activeOrders.length,
     recentPayments,
   };
 }

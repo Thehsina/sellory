@@ -63,6 +63,10 @@ export async function updateSession(request: NextRequest) {
 
   const { pathname, search } = request.nextUrl;
 
+  if (!user && pathname === "/") {
+    return NextResponse.redirect(new URL("/login", request.url));
+  }
+
   if (!user && matchesPrefix(pathname, PROTECTED_ROUTE_PREFIXES)) {
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("next", `${pathname}${search}`);

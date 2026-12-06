@@ -13,6 +13,8 @@ Run each file in order inside your Supabase project's **SQL Editor**:
 5. `supabase/migrations/202611300005_order_lifecycle_rpc.sql`
 6. `supabase/migrations/202611300006_harden_orders_inventory_rls.sql`
 7. `supabase/migrations/202611300007_phase9_invoices_payments_hardening.sql`
+8. `supabase/migrations/202612050001_auto_confirm_paid_orders.sql`
+9. `supabase/migrations/202612060001_demo_mode_seed_and_reset.sql`
 
 ### Option B: Supabase CLI
 ```bash

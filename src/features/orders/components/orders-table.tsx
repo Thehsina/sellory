@@ -101,7 +101,7 @@ export function OrdersTable({
               <TableHead className="hidden md:table-cell">Channel</TableHead>
               <TableHead className="hidden sm:table-cell">Date</TableHead>
               <TableHead>Status</TableHead>
-              <TableHead className="hidden lg:table-cell">Payment</TableHead>
+              <TableHead>Payment</TableHead>
               <TableHead className="text-right">Total</TableHead>
               <TableHead className="text-right">Actions</TableHead>
             </TableRow>
@@ -141,11 +141,11 @@ export function OrdersTable({
                   {formatDate(order.orderedAt)}
                 </TableCell>
 
-                <TableCell>
+                <TableCell className="whitespace-nowrap">
                   <OrderStatusBadge status={order.status} />
                 </TableCell>
 
-                <TableCell className="hidden lg:table-cell">
+                <TableCell className="whitespace-nowrap">
                   <OrderPaymentBadge paymentStatus={order.paymentStatus} />
                 </TableCell>
 

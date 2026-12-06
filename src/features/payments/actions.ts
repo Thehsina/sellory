@@ -31,9 +31,31 @@ function revalidateBillingPaths(orderId?: string | null, invoiceId?: string | nu
   revalidatePath("/invoices");
   revalidatePath("/orders");
   revalidatePath("/customers");
+  revalidatePath("/analytics");
   revalidatePath("/dashboard");
   if (orderId) revalidatePath(`/orders/${orderId}`);
   if (invoiceId) revalidatePath(`/invoices/${invoiceId}`);
+}
+
+async function confirmOrderIfFullyPaid(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  businessId: string,
+  orderId: string
+) {
+  const { data: order } = await supabase
+    .from("orders")
+    .select("status, payment_status")
+    .eq("id", orderId)
+    .eq("business_id", businessId)
+    .maybeSingle();
+
+  if (order?.status === "pending" && order.payment_status === "paid") {
+    await supabase.rpc("update_order_status", {
+      p_business_id: businessId,
+      p_order_id: orderId,
+      p_next_status: "confirmed",
+    });
+  }
 }
 
 export async function recordPaymentAction(
@@ -111,6 +133,10 @@ export async function recordPaymentAction(
     };
   }
 
+  if (parsed.data.status === "completed") {
+    await confirmOrderIfFullyPaid(supabase, business.id, recorded.order_id);
+  }
+
   revalidateBillingPaths(recorded.order_id, recorded.invoice_id);
 
   return {
@@ -175,6 +201,10 @@ export async function updatePaymentStatusAction(
         "Unable to update payment status right now."
       ),
     };
+  }
+
+  if (parsed.data.nextStatus === "completed") {
+    await confirmOrderIfFullyPaid(supabase, business.id, updated.order_id);
   }
 
   revalidateBillingPaths(updated.order_id, updated.invoice_id);
